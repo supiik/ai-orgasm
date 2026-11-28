@@ -1215,6 +1215,11 @@ is unset). To ship telemetry set the standard Boot properties via environment, e
 export — every request gets a trace id in the logs regardless. `APP_ENV` → `service.environment`,
 `HOSTNAME` → `service.node.name`.
 
+**Shared with the other apps (2026-11-28):** `service.name` is the app (`orgasm`), the function is `faas.name` — the same fields
+`@supiik/pico-security/log` writes for aquarium, Sharpn, Labkomil, terrarium and the admin apps, so one Logs Insights query or one
+log collector covers all of them (correlate by `trace.id` / `http.request.id`). Every function keeps logs 30 days
+(`logging: { retention: '1 month' }` in each `resource.ts`).
+
 **Lambda mechanics.** `lib/logger.ts` is the MDC equivalent on `AsyncLocalStorage`:
 `withAuth` wraps each invocation in `runWithLogContext({trace/request/method/path})`, adds
 `tenant.id`/`user.id` via `addLogContext` once the Contributor resolves, and everything logged

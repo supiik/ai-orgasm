@@ -36,7 +36,8 @@ describe('logger', () => {
     expect(line['@timestamp']).toMatch(/^\d{4}-\d{2}-\d{2}T/)
     expect(line.log).toEqual({ level: 'INFO', logger: 'orgasm-lambda' })
     expect(line.message).toBe('hello')
-    expect(line.service).toMatchObject({ name: 'get-playlist', environment: 'test' })
+    expect(line.service).toMatchObject({ name: 'orgasm', environment: 'test' })
+    expect(line.faas).toMatchObject({ name: 'get-playlist' })
     expect(line.process.pid).toBe(process.pid)
     expect(line.ecs).toEqual({ version: '8.11' })
     // dotted field names nest; bigints serialise as strings

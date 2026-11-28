@@ -116,11 +116,9 @@ function emit(level: LogLevel, message: string, fields?: LogFields, error?: unkn
     '@timestamp': new Date().toISOString(),
     log: { level, logger: 'orgasm-lambda' },
     message: maskPii(message),
-    service: {
-      name: process.env.AWS_LAMBDA_FUNCTION_NAME ?? 'orgasm-lambda',
-      version: process.env.AWS_LAMBDA_FUNCTION_VERSION,
-      environment: process.env.APP_ENV,
-    },
+    // service.name = aplikácia (rovnaké pole ako ostatné aplikácie cez @supiik/pico-security/log), funkcia vo faas.name
+    service: { name: 'orgasm', version: process.env.AWS_LAMBDA_FUNCTION_VERSION, environment: process.env.APP_ENV },
+    faas: { name: process.env.AWS_LAMBDA_FUNCTION_NAME },
     process: { pid: process.pid },
     ...nest({ ...context.getStore(), ...fields }),
     ...(error !== undefined ? { error: errorFields(error) } : {}),
