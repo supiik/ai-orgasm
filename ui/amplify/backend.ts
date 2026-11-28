@@ -1,5 +1,6 @@
 import { defineBackend } from '@aws-amplify/backend'
 import { FunctionUrlAuthType, type CfnFunction, type IFunction, type Function as CdkFunction } from 'aws-cdk-lib/aws-lambda'
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam'
 import { auth } from './auth/resource'
 import { fnSpecs } from './functions'
 import { createTables } from './tables'
@@ -254,6 +255,26 @@ const fnResources: Record<string, { resources: { lambda: IFunction } }> = {
 
 const functionUrls: Record<string, string> = {}
 
+// Personal data encryption (lib/pii.ts): KEK shared per branch from aquarium (/aquarium/<env>/kek, aquarium must be
+// deployed first). main = KMS key ARN — Decrypt only for our own copies of the DEK (encryption context app = orgasm),
+// Encrypt for functions that write contributors (they wrap a new organization DEK for orgasm and orgasm-admin);
+// test/sandbox = name of an SSM SecureString with the key (the first writer creates it).
+const kekEnv = envName === 'main' ? 'main' : 'test'
+const kek = StringParameter.valueForStringParameter(stack, `/aquarium/${kekEnv}/kek`)
+function grantKek(fn: IFunction, write: boolean) {
+  const f = fn as unknown as CdkFunction
+  f.addEnvironment('KEK', kek)
+  if (kekEnv === 'main') {
+    f.addToRolePolicy(new PolicyStatement({ actions: ['kms:Decrypt'], resources: [kek], conditions: { StringEquals: { 'kms:EncryptionContext:app': 'orgasm' } } }))
+    if (write) f.addToRolePolicy(new PolicyStatement({ actions: ['kms:Encrypt'], resources: [kek] }))
+  } else {
+    f.addToRolePolicy(new PolicyStatement({
+      actions: write ? ['ssm:GetParameter', 'ssm:PutParameter'] : ['ssm:GetParameter'],
+      resources: [`arn:aws:ssm:${stack.region}:${stack.account}:parameter${kek}`],
+    }))
+  }
+}
+
 for (const spec of fnSpecs) {
   const fn = fnResources[spec.name].resources.lambda
   for (const [key, value] of Object.entries(sharedEnv)) {
@@ -274,6 +295,7 @@ for (const spec of fnSpecs) {
     if (writes.has(tableKey)) tables[tableKey].grantReadWriteData(fn)
     else tables[tableKey].grantReadData(fn)
   }
+  if (tableKeys.includes('contributors')) grantKek(fn, writes.has('contributors'))
 
   if (spec.userPoolActions?.length) {
     userPool.grant(fn, ...spec.userPoolActions)

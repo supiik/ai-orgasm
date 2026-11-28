@@ -1039,6 +1039,18 @@ as a school licence in Sharpn: organization ↔ members like teacher ↔ student
   (only when enforced and not active), i18n `organization.license*`/`banner*`; MSW serves
   `/api/v1/organizations/license` with one seeded unused key `ORG-2222-3333-4444`.
 
+### Personal data encryption
+
+Added 2026-11-28 (Lambda API only). A contributor's `name`, `email`, `avatarUrl` and `spotify` (OAuth tokens) are sealed into one
+`pii` attribute in DynamoDB (`@supiik/pico-security/crypto` + `/kek`, `ui/amplify/lib/pii.ts`, `lib/awsKek.ts`); ids, tenant,
+`cognitoSub` (GSI), `orgAdmin` and timestamps stay readable. One DEK per organization (`org#<tenantId>`, item `dek#org#<id>`/`dek`
+in the contributors table), wrapped for `orgasm` and `orgasm-admin` — per-person keys would mean one unwrap per row on every name
+lookup. KEK = aquarium `/aquarium/<main|test>/kek` (main: KMS, Decrypt only with encryption context `app = orgasm`; test/sandbox:
+SSM SecureString), granted in `backend.ts` (`grantKek`) to every function that reads `contributors`; writers also get Encrypt /
+PutParameter. Only `repositories/contributor.ts` seals/opens; services, tests and MSW see plain records. Without `KEK` (tests,
+DynamoDB Local) nothing is encrypted; old plain records are read as before and sealed on their next save. orgasm-admin has a copy
+of this code — change both together. **New personal-data fields go into `CONTRIBUTOR_PII`** (or a new list for a new entity).
+
 ### Organization suspension (from aquarium's CRM)
 
 Added 2026-11-27 (Lambda API only). orgasm-admin's `POST /suspend` / `/resume` (contract `SuspendInput` in

@@ -1,4 +1,5 @@
 import { getItem, partitionKey, queryByPartitionKey, queryIndex, saveItem } from './base'
+import { CONTRIBUTOR_PII, orgSubject, READERS, vault } from '../pii'
 
 const TABLE = () => process.env.DYNAMODB_TABLE_CONTRIBUTORS ?? ''
 const ENTITY_TYPE = 'CONTRIBUTOR'
@@ -30,23 +31,36 @@ export interface SpotifyConnection {
   expiresAt: string
 }
 
+/** decrypt the personal fields (no-op for plain records or when encryption is off); erased org key → empty name */
+async function open(item: ContributorItem | undefined): Promise<ContributorItem | undefined> {
+  const v = vault()
+  if (!item || !v) return item
+  const out = await v.open(item, orgSubject(item.tenantId))
+  if (out.erased) {
+    const { erased: _e, ...rest } = out
+    return { ...rest, name: rest.name ?? '' }
+  }
+  return out
+}
+const openAll = (items: ContributorItem[]) => Promise.all(items.map((i) => open(i) as Promise<ContributorItem>))
+
 export function contributorKey(tenantId: number, id: bigint) {
   return { pk: partitionKey(tenantId, ENTITY_TYPE), sk: id.toString() }
 }
 
 export async function findContributorById(tenantId: number, id: bigint): Promise<ContributorItem | undefined> {
   const { pk, sk } = contributorKey(tenantId, id)
-  return getItem<ContributorItem>(TABLE(), pk, sk)
+  return open(await getItem<ContributorItem>(TABLE(), pk, sk))
 }
 
-export function findAllContributorsByTenant(tenantId: number): Promise<ContributorItem[]> {
-  return queryByPartitionKey<ContributorItem>(TABLE(), partitionKey(tenantId, ENTITY_TYPE))
+export async function findAllContributorsByTenant(tenantId: number): Promise<ContributorItem[]> {
+  return openAll(await queryByPartitionKey<ContributorItem>(TABLE(), partitionKey(tenantId, ENTITY_TYPE)))
 }
 
 /** Assumes cognitoSub is unique by convention; DynamoDB does not enforce it for a GSI partition key. */
 export async function findContributorByCognitoSub(cognitoSub: string): Promise<ContributorItem | undefined> {
   const items = await queryIndex<ContributorItem>(TABLE(), 'byCognitoSub', 'cognitoSub = :sub', { ':sub': cognitoSub })
-  return items[0]
+  return open(items[0])
 }
 
 /** In-memory filter over the tenant's already-fetched Query result — no GSI needed at this table's scale. */
@@ -55,6 +69,11 @@ export async function findContributorByEmail(tenantId: number, email: string): P
   return items.find((c) => c.email?.toLowerCase() === email.toLowerCase())
 }
 
-export function saveContributor(item: ContributorItem): Promise<ContributorItem> {
-  return saveItem(TABLE(), item)
+/** saves the full item with personal fields sealed into `pii`; returns the plain item with its new version */
+export async function saveContributor(item: ContributorItem): Promise<ContributorItem> {
+  const v = vault()
+  if (!v) return saveItem(TABLE(), item)
+  const sealed = await v.seal(item, CONTRIBUTOR_PII, orgSubject(item.tenantId), READERS)
+  const saved = await saveItem(TABLE(), sealed)
+  return { ...item, version: saved.version }
 }
