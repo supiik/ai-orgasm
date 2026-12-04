@@ -72,7 +72,8 @@ const dateFormats = {
   dateTime: { dateStyle: 'medium', timeStyle: 'short' },
 } as const
 
-export const i18n = createI18n<[MessageSchema], Locale>({
+// Third type parameter `false` = Composition API; without it the types assume legacy mode and `locale` is a plain string.
+export const i18n = createI18n<[MessageSchema], Locale, false>({
   legacy: false,
   locale: detectLocale(),
   fallbackLocale: DEFAULT_LOCALE,

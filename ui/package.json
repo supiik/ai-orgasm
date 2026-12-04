@@ -9,9 +9,9 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "VITE_MOCK=true vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
-    "type-check": "vue-tsc --noEmit",
+    "type-check": "vue-tsc -b",
     "lint": "eslint . --ext .vue,.ts,.tsx",
     "test:unit": "vitest",
     "test:e2e": "playwright test",
