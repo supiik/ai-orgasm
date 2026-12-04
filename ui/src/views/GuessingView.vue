@@ -98,7 +98,7 @@ onMounted(async () => {
     playlists.value = ((playlistsRes.data as { content?: Playlist[] }).content ?? []).filter(
       p => p.status === 'GUESSING'
     )
-    allContributors.value = (contributorsRes.data as any).content ?? []
+    allContributors.value = (contributorsRes.data as { content?: Contributor[] }).content ?? []
   } catch {
     error.value = t('guessing.loadFailed')
   }
@@ -114,7 +114,7 @@ async function selectPlaylist(playlist: Playlist) {
   error.value = null
   try {
     const { data } = await api.nominations().list(playlist.id, 0, 100)
-    nominations.value = (data as any).content ?? []
+    nominations.value = (data as { content?: Nomination[] }).content ?? []
     await Promise.all(
       nominations.value
         .filter(n => n.status === 'APPROVED')

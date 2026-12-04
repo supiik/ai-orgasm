@@ -60,7 +60,7 @@ export const organizationHandlers = [
   }),
 
   http.get('/api/v1/organizations', () => {
-    return HttpResponse.json(organizationsDb.map(({ inviteToken, ...rest }) => rest))
+    return HttpResponse.json(organizationsDb.map(({ inviteToken: _inviteToken, ...rest }) => rest))
   }),
 
   http.get('/api/v1/organizations/by-invite/:token', ({ params }) => {
