@@ -23,13 +23,21 @@ const { t, d } = useI18n()
 const authStore = useAuthStore()
 
 const isLead = computed(() =>
-  authStore.isLeadOf((playlist.value as any)?.leadContributorId)
+  authStore.isLeadOf(playlist.value?.leadContributorId)
 )
 
 const myId = computed(() => authStore.currentContributor?.id ?? '')
 
 const id = route.params.id as string
-const playlist = ref<PlaylistResponse | null>(null)
+// SDK playlist plus fields the API returns but the generated model does not have yet
+type Playlist = PlaylistResponse & {
+  ratingType?: string | null
+  leadContributorName?: string | null
+  leadContributorAvatarUrl?: string | null
+  spotifyPlaylistId?: string | null
+  spotifyPlaylistUrl?: string | null
+}
+const playlist = ref<Playlist | null>(null)
 const nominations = ref<NominationResponse[]>([])
 const songMap = ref<Record<string, { name: string; artist: string; url: string | null }>>({})
 const contributorMap = ref<Record<string, { name: string; avatarUrl: string | null }>>({})
@@ -50,7 +58,7 @@ async function load() {
     if (data.status === PlaylistStatus.Guessing || data.status === PlaylistStatus.Published) {
       await loadGuesses()
     }
-    if (data.status === PlaylistStatus.Published && (data as any).ratingType) {
+    if (data.status === PlaylistStatus.Published && (data as Playlist).ratingType) {
       await loadSongRatings()
     }
   } catch {
@@ -134,8 +142,8 @@ const deadlinePassed = computed(() => {
 })
 
 const guessingDeadlinePassed = computed(() => {
-  if (!(playlist.value as any)?.guessingDeadline) return false
-  return new Date((playlist.value as any).guessingDeadline) < new Date()
+  if (!playlist.value?.guessingDeadline) return false
+  return new Date(playlist.value!.guessingDeadline) < new Date()
 })
 
 // ── Edit dialog (name/description/maxNominationsPerContributor) ───────────────
@@ -162,7 +170,7 @@ function openEdit() {
   editForm.value = {
     name: playlist.value!.name!,
     description: playlist.value!.description ?? '',
-    maxNominationsPerContributor: (playlist.value as any)?.maxNominationsPerContributor ?? 1,
+    maxNominationsPerContributor: playlist.value?.maxNominationsPerContributor ?? 1,
   }
   editError.value = null
   editOpen.value = true
@@ -217,7 +225,7 @@ const deadlineSaving = ref(false)
 function openDeadlineEdit() {
   deadlineEditForm.value = {
     deadline: toDateInput(playlist.value!.deadline),
-    guessingDeadline: toDateInput((playlist.value as any).guessingDeadline),
+    guessingDeadline: toDateInput(playlist.value!.guessingDeadline),
   }
   deadlineEditError.value = null
   deadlineEditOpen.value = true
@@ -308,7 +316,7 @@ const activeNominationCounts = computed(() => {
   return counts
 })
 
-const maxNominationsPerContributor = computed(() => (playlist.value as any)?.maxNominationsPerContributor ?? 1)
+const maxNominationsPerContributor = computed(() => playlist.value?.maxNominationsPerContributor ?? 1)
 
 const eligibleContributors = computed(() =>
   allContributors.value.filter((c) => (activeNominationCounts.value[c.id] ?? 0) < maxNominationsPerContributor.value),
@@ -378,7 +386,7 @@ const showMatrix = computed(() =>
 
 // ── Song ratings ─────────────────────────────────────────────────────────────
 
-const ratingType = computed(() => (playlist.value as any)?.ratingType as string | null)
+const ratingType = computed(() => playlist.value?.ratingType as string | null)
 
 const STAR_TO_POINTS: Record<string, number[]> = {
   LINEAR: [0, 1, 2, 3],
@@ -597,7 +605,7 @@ async function exportSpotifyPlaylist() {
     }
     const { data } = await api.spotify().exportPlaylist(id)
     if (playlist.value) {
-      playlist.value = { ...playlist.value, spotifyPlaylistId: data.spotifyPlaylistId, spotifyPlaylistUrl: data.spotifyPlaylistUrl } as PlaylistResponse
+      playlist.value = { ...playlist.value, spotifyPlaylistId: data.spotifyPlaylistId, spotifyPlaylistUrl: data.spotifyPlaylistUrl }
     }
     spotifyResult.value = { matchedCount: data.matchedCount, skippedSongs: data.skippedSongs }
   } catch (e: unknown) {
@@ -619,7 +627,7 @@ async function connectSpotify() {
 }
 
 async function copySpotifyLink() {
-  const url = (playlist.value as any)?.spotifyPlaylistUrl
+  const url = playlist.value?.spotifyPlaylistUrl
   if (!url) return
   await navigator.clipboard.writeText(url)
   spotifyLinkCopied.value = true
@@ -715,9 +723,9 @@ function statusClass(s: NominationStatus | undefined) {
           <dt class="w-36 shrink-0 text-muted-foreground">{{ t('playlist.leadContributor') }}</dt>
           <dd>
             <RouterLink v-if="playlist.leadContributorId" :to="`/contributors/${playlist.leadContributorId}`" class="flex items-center gap-2 w-fit hover:underline underline-offset-2">
-              <img v-if="(playlist as any).leadContributorAvatarUrl" :src="(playlist as any).leadContributorAvatarUrl" :alt="(playlist as any).leadContributorName" class="w-6 h-6 rounded-full object-cover shrink-0" />
+              <img v-if="playlist.leadContributorAvatarUrl" :src="playlist.leadContributorAvatarUrl" :alt="playlist.leadContributorName ?? undefined" class="w-6 h-6 rounded-full object-cover shrink-0" />
               <div v-else class="w-6 h-6 rounded-full bg-muted shrink-0" />
-              <span>{{ (playlist as any).leadContributorName ?? playlist.leadContributorId }}</span>
+              <span>{{ playlist.leadContributorName ?? playlist.leadContributorId }}</span>
             </RouterLink>
             <span v-else class="text-muted-foreground">—</span>
           </dd>
@@ -729,10 +737,10 @@ function statusClass(s: NominationStatus | undefined) {
             <span v-if="deadlinePassed" class="ml-1 text-xs">{{ t('common.passed') }}</span>
           </dd>
         </div>
-        <div v-if="(playlist as any).guessingDeadline" class="flex px-4 py-3 gap-4">
+        <div v-if="playlist.guessingDeadline" class="flex px-4 py-3 gap-4">
           <dt class="w-36 shrink-0 text-muted-foreground">{{ t('playlist.guessingDeadline') }}</dt>
           <dd :class="guessingDeadlinePassed ? 'text-destructive' : ''">
-            {{ formatDate((playlist as any).guessingDeadline) }}
+            {{ formatDate(playlist.guessingDeadline) }}
             <span v-if="guessingDeadlinePassed" class="ml-1 text-xs">{{ t('common.passed') }}</span>
           </dd>
         </div>
@@ -755,10 +763,10 @@ function statusClass(s: NominationStatus | undefined) {
           {{ spotifyConnecting ? t('playlist.spotifyConnecting') : t('playlist.connectSpotify') }}
         </Button>
       </div>
-      <div v-if="(playlist as any).spotifyPlaylistUrl" class="flex items-center gap-3 rounded-md border border-border p-4 text-sm">
+      <div v-if="playlist.spotifyPlaylistUrl" class="flex items-center gap-3 rounded-md border border-border p-4 text-sm">
         <Music class="h-5 w-5 shrink-0 text-muted-foreground" />
-        <a :href="(playlist as any).spotifyPlaylistUrl" target="_blank" rel="noopener noreferrer" class="flex-1 truncate hover:underline underline-offset-2">
-          {{ (playlist as any).spotifyPlaylistUrl }}
+        <a :href="playlist.spotifyPlaylistUrl" target="_blank" rel="noopener noreferrer" class="flex-1 truncate hover:underline underline-offset-2">
+          {{ playlist.spotifyPlaylistUrl }}
         </a>
         <Button variant="outline" size="sm" @click="copySpotifyLink">
           <Check v-if="spotifyLinkCopied" class="h-4 w-4" />

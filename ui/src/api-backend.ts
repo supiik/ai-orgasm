@@ -5,7 +5,7 @@ import {
   type CreatePlaylistRequest, type UpdatePlaylistRequest,
   type CreateSongRequest, type UpdateSongRequest,
   type OpenPlaylistRequest, type PublishPlaylistRequest, type StartGuessingRequest,
-  type NominateSongRequest, type ReviewNominationRequest, type SubmitGuessesRequest, type GuessItem,
+  type NominateSongRequest, type ReviewNominationRequest, type SubmitGuessesRequest,
   type PlaylistPage, type ContributorResponse,
 } from '@orgasm/backend-client'
 

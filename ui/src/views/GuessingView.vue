@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import type { PlaylistResponse } from '@orgasm/backend-client'
 import { api } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -31,12 +32,8 @@ interface Nomination {
   status: string
 }
 
-interface Playlist {
-  id: string
-  name: string
-  description?: string | null
-  status: string
-  guessingDeadline?: string | null
+// SDK playlist plus the fields the list endpoint adds (same extension as PlaylistsView.vue); id, name and status are always present.
+type Playlist = PlaylistResponse & Required<Pick<PlaylistResponse, 'id' | 'name' | 'status'>> & {
   leadContributorName?: string | null
   leadContributorAvatarUrl?: string | null
 }
@@ -98,10 +95,10 @@ onMounted(async () => {
       api.playlists().list(0, 100),
       api.contributors().list(0, 100),
     ])
-    playlists.value = ((playlistsRes.data as any).content ?? []).filter(
-      (p: Playlist) => p.status === 'GUESSING'
+    playlists.value = ((playlistsRes.data as { content?: Playlist[] }).content ?? []).filter(
+      p => p.status === 'GUESSING'
     )
-    allContributors.value = (contributorsRes.data as any).content ?? []
+    allContributors.value = (contributorsRes.data as { content?: Contributor[] }).content ?? []
   } catch {
     error.value = t('guessing.loadFailed')
   }
@@ -117,7 +114,7 @@ async function selectPlaylist(playlist: Playlist) {
   error.value = null
   try {
     const { data } = await api.nominations().list(playlist.id, 0, 100)
-    nominations.value = (data as any).content ?? []
+    nominations.value = (data as { content?: Nomination[] }).content ?? []
     await Promise.all(
       nominations.value
         .filter(n => n.status === 'APPROVED')

@@ -2,7 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { type PlaylistPage, type PlaylistResponse as BasePlaylistResponse } from '@orgasm/backend-client'
+import { type CreatePlaylistRequest, type PlaylistPage, type PlaylistResponse as BasePlaylistResponse } from '@orgasm/backend-client'
 
 type PlaylistResponse = BasePlaylistResponse & {
   leadContributorName?: string | null
@@ -54,7 +54,13 @@ async function fetchPage(p: number) {
 }
 
 watch(page, fetchPage, { immediate: true })
-watch(nameFilter, () => { page.value === 0 ? fetchPage(0) : (page.value = 0) })
+watch(nameFilter, resetToFirstPage)
+
+// Page 0 → reload directly; otherwise jump to page 0 and the `page` watcher reloads.
+function resetToFirstPage() {
+  if (page.value === 0) fetchPage(0)
+  else page.value = 0
+}
 
 function formatDate(iso: string) {
   return d(new Date(iso), 'date')
@@ -121,8 +127,9 @@ async function submitForm() {
         : {}),
     }
     if (dialogMode.value === 'create') {
-      await api.playlists().create(payload as any)
-      page.value === 0 ? fetchPage(0) : (page.value = 0)
+      // ratingType is accepted by the API but not yet in the generated CreatePlaylistRequest
+      await api.playlists().create(payload as CreatePlaylistRequest)
+      resetToFirstPage()
     } else {
       await api.playlists().update(editingId.value!, payload)
       fetchPage(page.value)
