@@ -1,10 +1,12 @@
 package com.orgasm.backend.config;
 
 import com.orgasm.backend.domain.ForbiddenException;
+import com.orgasm.backend.logging.LogFields;
 import com.orgasm.backend.spotify.SpotifyUpstreamException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -29,10 +31,18 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
+    private static ProblemDetail withTraceId(ProblemDetail pd) {
+        String traceId = MDC.get(LogFields.MDC_TRACE_ID);
+        if (traceId != null && !traceId.isBlank()) {
+            pd.setProperty("traceId", traceId);
+        }
+        return pd;
+    }
+
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, "Request validation failed");
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(status, "Request validation failed"));
         pd.setTitle("Validation Error");
         Map<String, String> errors = ex.getBindingResult().getFieldErrors().stream()
                 .collect(Collectors.toMap(
@@ -46,14 +56,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, "Invalid request body");
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(status, "Invalid request body"));
         pd.setTitle("Malformed JSON");
         return handleExceptionInternal(ex, pd, headers, status, request);
     }
 
     @ExceptionHandler(EntityNotFoundException.class)
     public ResponseEntity<ProblemDetail> handleNotFound(EntityNotFoundException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage()));
         pd.setTitle("Not Found");
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -63,8 +73,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(SpotifyUpstreamException.class)
     public ResponseEntity<ProblemDetail> handleSpotifyUpstream(SpotifyUpstreamException ex) {
         log.warn("Spotify upstream call failed", ex);
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
-                HttpStatus.BAD_GATEWAY, "The Spotify API is currently unavailable");
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_GATEWAY, "The Spotify API is currently unavailable"));
         pd.setTitle("Bad Gateway");
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -73,8 +83,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(CallNotPermittedException.class)
     public ResponseEntity<ProblemDetail> handleCircuitOpen(CallNotPermittedException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
-                HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable");
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(
+                HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable"));
         pd.setTitle("Service Unavailable");
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -83,7 +93,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(MissingApiVersionException.class)
     public ResponseEntity<ProblemDetail> handleMissingVersion(MissingApiVersionException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "API version is required");
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "API version is required"));
         pd.setTitle("Missing API Version");
         return ResponseEntity.badRequest()
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -92,8 +102,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(InvalidApiVersionException.class)
     public ResponseEntity<ProblemDetail> handleInvalidVersion(InvalidApiVersionException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
-                HttpStatus.BAD_REQUEST, "Unsupported API version: " + ex.getMessage());
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST, "Unsupported API version: " + ex.getMessage()));
         pd.setTitle("Invalid API Version");
         return ResponseEntity.badRequest()
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -102,8 +112,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(NotAcceptableApiVersionException.class)
     public ResponseEntity<ProblemDetail> handleNotAcceptableVersion(NotAcceptableApiVersionException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
-                HttpStatus.NOT_ACCEPTABLE, "API version not acceptable: " + ex.getMessage());
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_ACCEPTABLE, "API version not acceptable: " + ex.getMessage()));
         pd.setTitle("Not Acceptable API Version");
         return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -112,7 +122,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ProblemDetail> handleBadRequest(IllegalArgumentException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage()));
         pd.setTitle("Bad Request");
         return ResponseEntity.badRequest()
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -121,7 +131,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<ProblemDetail> handleForbidden(ForbiddenException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage()));
         pd.setTitle("Forbidden");
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -130,7 +140,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ProblemDetail> handleConflict(IllegalStateException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage()));
         pd.setTitle("Conflict");
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -140,8 +150,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleUnexpected(Exception ex) {
         log.error("Unexpected error", ex);
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
+        ProblemDetail pd = withTraceId(ProblemDetail.forStatusAndDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error"));
         pd.setTitle("Internal Server Error");
         return ResponseEntity.internalServerError()
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
