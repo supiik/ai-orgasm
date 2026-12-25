@@ -17,6 +17,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import SidebarNav from '@/components/SidebarNav.vue'
 import MockLoginOverlay from '@/components/MockLoginOverlay.vue'
 import CognitoLoginOverlay from '@/components/CognitoLoginOverlay.vue'
+import FirebaseLoginOverlay from '@/components/FirebaseLoginOverlay.vue'
 
 useTokenRefresh()
 
@@ -61,7 +62,9 @@ const notices = useNotices({ url: noticesUrl, file: NOTICES_FILE, product: 'orga
 // nobody could create the first organization to link into (the overlay offers the shortcut).
 const loginRequired = computed(() =>
   (isMock && !authStore.isAuthenticated) ||
-  (authMode === 'cognito' && !authStore.currentContributor && !(authStore.isAdmin && route.name === 'admin')),
+  ((authMode === 'cognito' || authMode === 'firebase') &&
+    !authStore.currentContributor &&
+    !(authStore.isAdmin && route.name === 'admin')),
 )
 </script>
 
@@ -73,6 +76,9 @@ const loginRequired = computed(() =>
 
   <!-- Cognito login/link overlay — stays visible through "signed in but not yet linked" -->
   <CognitoLoginOverlay v-if="loginRequired && authMode === 'cognito'" />
+
+  <!-- Firebase Identity Platform login/link overlay -->
+  <FirebaseLoginOverlay v-if="loginRequired && authMode === 'firebase'" />
 
   <!-- Organization suspended from the CRM: nothing works until it is resumed (reason is internal) -->
   <div v-if="authStore.orgSuspended" role="alert" class="fixed inset-0 z-[60] flex items-center justify-center bg-background/95 p-4">

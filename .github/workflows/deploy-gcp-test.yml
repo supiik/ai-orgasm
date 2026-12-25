@@ -168,11 +168,15 @@ jobs:
         env:
           VITE_IDENTITY_API_KEY: ${{ vars.VITE_IDENTITY_API_KEY }}
           VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_AUTH_MODE: firebase
+          VITE_GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: |
           if [ -z "$VITE_API_URL" ]; then
             VITE_API_URL="$(tofu -chdir=../infra/gcp/test output -raw api_url)"
             export VITE_API_URL
           fi
+          VITE_USER_TENANT="$(tofu -chdir=../infra/gcp/test output -raw user_tenant)"
+          export VITE_USER_TENANT
           npm install --no-audit --no-fund
           npm run build
           npx --yes firebase-tools@14.2.0 deploy --only hosting --project "$TF_VAR_project_id"
