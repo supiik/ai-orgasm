@@ -1,0 +1,166 @@
+# Deploy orgasm-test backend and infrastructure to Google Cloud using keyless OIDC (Workload Identity Federation).
+# Triggered on push to test or manually via workflow_dispatch.
+# Required GitHub Environment "test" variables: GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_DEPLOYER_SA
+# Required GitHub Environment "test" secret: PLATFORM_INFRA_TOKEN (read-only token for supiik/platform-infra)
+name: deploy-gcp-test
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-gcp-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend-gcp
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: backend-gcp/package-lock.json
+
+      - name: Install dependencies, test and typecheck
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run typecheck
+
+      - name: Install OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: "1.13.11"
+          tofu_wrapper: false
+
+      - name: Check OpenTofu formatting
+        working-directory: .
+        run: tofu -chdir=infra/gcp fmt -check -recursive -diff
+
+  deploy:
+    needs: [check]
+    if: github.ref == 'refs/heads/test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: test
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_REGION: europe-west3
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      GCP_DEPLOYER_SA: ${{ vars.GCP_DEPLOYER_SA }}
+      TF_VAR_run_accounts: '{"api":"api-run@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com","admin":"admin-run@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com"}'
+      IMAGE_URI: europe-west3-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/orgasm/api:${{ github.sha }}
+
+    steps:
+      - name: Validate deployment variables
+        run: |
+          if ! [[ "$TF_VAR_project_id" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]]; then
+            echo "::error::Missing or invalid GCP_PROJECT_ID variable in environment 'test'"
+            exit 1
+          fi
+          if [ -z "$GCP_WIF_PROVIDER" ] || [ -z "$GCP_DEPLOYER_SA" ]; then
+            echo "::error::Missing GCP_WIF_PROVIDER or GCP_DEPLOYER_SA variable in environment 'test'"
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud (OIDC)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Install OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: "1.13.11"
+          tofu_wrapper: false
+
+      - name: Configure read-only access to platform-infra modules
+        env:
+          TOKEN: ${{ secrets.PLATFORM_INFRA_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Missing PLATFORM_INFRA_TOKEN secret in environment 'test'"
+            exit 1
+          fi
+          git config --global "url.https://x-access-token:${TOKEN}@github.com/supiik/platform-infra.git.insteadOf" "https://github.com/supiik/platform-infra.git"
+
+      - name: Initialize OpenTofu
+        working-directory: infra/gcp/test
+        run: |
+          tofu init -upgrade -input=false -no-color \
+            -backend-config="bucket=${TF_VAR_project_id}-state"
+
+      - name: Clear platform-infra token from git config
+        if: always()
+        run: git config --global --unset-all "url.https://x-access-token:${PLATFORM_INFRA_TOKEN}@github.com/supiik/platform-infra.git.insteadOf" || rm -f "$HOME/.gitconfig"
+        env:
+          PLATFORM_INFRA_TOKEN: ${{ secrets.PLATFORM_INFRA_TOKEN }}
+
+      - name: Ensure Artifact Registry exists
+        working-directory: infra/gcp/test
+        run: tofu apply -auto-approve -input=false -no-color -target=module.app.google_artifact_registry_repository.api
+
+      - name: Build and push backend image
+        run: |
+          gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE_URI" .
+          docker push "$IMAGE_URI"
+
+      - name: Plan and apply infrastructure and Cloud Run
+        working-directory: infra/gcp/test
+        env:
+          TF_VAR_api_image: ${{ env.IMAGE_URI }}
+        run: |
+          tofu plan -input=false -no-color -out=tfplan
+          tofu show -no-color tfplan | grep -E '^(Plan:|  # )' >> "$GITHUB_STEP_SUMMARY" || true
+          tofu apply -input=false -no-color tfplan
+          rm -f tfplan
+          {
+            echo "### Deployed orgasm-test"
+            echo "- Image: \`${IMAGE_URI}\`"
+            echo "- API URL: \`$(tofu output -raw api_url)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Node.js for frontend build
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Build frontend and deploy to Firebase Hosting
+        working-directory: ui
+        env:
+          VITE_IDENTITY_API_KEY: ${{ vars.VITE_IDENTITY_API_KEY }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npx --yes firebase-tools@14.2.0 deploy --only hosting --project "$TF_VAR_project_id"
