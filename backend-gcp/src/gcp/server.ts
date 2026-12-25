@@ -58,6 +58,7 @@ export function createOrgasmServer(d: ServerDeps): Server {
 
     const rawBody = method === 'GET' || method === 'DELETE' ? null : await readBody(req)
     if (rawBody === null && method !== 'GET' && method !== 'DELETE') {
+      req.destroy()
       return {
         statusCode: 413,
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', connection: 'close' },
@@ -106,11 +107,14 @@ export function createOrgasmServer(d: ServerDeps): Server {
     res.end(r.body)
   }
 
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     handle(req, res).catch((e) => {
       log.error('request failed', e)
       if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: 'internal_error', message: 'Internal server error' }))
     })
   })
+  server.headersTimeout = 10_000
+  server.requestTimeout = 30_000
+  return server
 }

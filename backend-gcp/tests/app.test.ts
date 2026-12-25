@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ADMIN_GROUP, makeApp } from '../src/app.ts'
+import { userVerifier, type VerifiedClaims } from '../src/gcp/verify.ts'
 import { memoryDocumentDb } from '../src/lib/inMemoryDb.ts'
-import type { VerifiedClaims } from '../src/gcp/verify.ts'
 
 function setup() {
   const db = memoryDocumentDb()
@@ -140,5 +140,22 @@ describe('orgasm backend-gcp app', () => {
       songRatings: 1,
       playlistRankings: 1,
     })
+  })
+
+  it('omits email from verified claims when email_verified is not true', async () => {
+    const verify = userVerifier(
+      {
+        verifyIdToken: async () =>
+          ({
+            uid: 'u-1',
+            email: 'victim@acme.test',
+            email_verified: false,
+            firebase: { tenant: 'users-1' },
+          }) as never,
+      },
+      'users-1',
+    )
+    const claims = await verify('tok')
+    expect(claims).toEqual({ sub: 'u-1', email: undefined, groups: [] })
   })
 })

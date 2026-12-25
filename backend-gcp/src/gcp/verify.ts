@@ -23,7 +23,7 @@ export function userVerifier(
         : []
       return {
         sub: decoded.uid,
-        email: typeof decoded.email === 'string' ? decoded.email : undefined,
+        email: decoded.email_verified === true && typeof decoded.email === 'string' ? decoded.email : undefined,
         groups,
       }
     } catch {

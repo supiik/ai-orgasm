@@ -1,7 +1,7 @@
 # Orgasm resources on Google Cloud, shared between test and production; differences only through variables.
 terraform {
   required_providers {
-    google = { source = "hashicorp/google" }
+    google = { source = "hashicorp/google", version = "~> 7.0" }
   }
 }
 

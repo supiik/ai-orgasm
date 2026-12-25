@@ -163,4 +163,4 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
-          npx --yes firebase-tools@latest deploy --only hosting --project "$TF_VAR_project_id"
+          npx --yes firebase-tools@14.2.0 deploy --only hosting --project "$TF_VAR_project_id"

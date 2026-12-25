@@ -22,7 +22,7 @@ export class NotLinkedError extends Error {
 }
 
 export class SuspendedError extends Error {
-  constructor(message = 'Organizácia je pozastavená. Kontaktujte podporu.') {
+  constructor(message = 'Organization is suspended. Please contact support.') {
     super(message)
     this.name = 'SuspendedError'
   }

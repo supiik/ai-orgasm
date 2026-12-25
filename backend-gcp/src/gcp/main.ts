@@ -60,4 +60,7 @@ const server = createOrgasmServer({
 
 const port = Number(process.env.PORT || 8080)
 server.listen(port, () => log.info('orgasm listening', { port }))
-process.on('SIGTERM', () => server.close())
+process.on('SIGTERM', () => {
+  server.close()
+  server.closeIdleConnections()
+})

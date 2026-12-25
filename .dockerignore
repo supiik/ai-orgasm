@@ -9,10 +9,13 @@ target/
 **/target/
 !lambda/target/orgasm-lambda-*.jar
 
-# Frontend (not needed for lambda Docker build)
+# Frontend and infra (not needed for backend-gcp Cloud Run Docker build)
 ui/
 ui/node_modules/
 backend-gcp/node_modules/
+backend-gcp/tests/
+infra/
+.github/
 
 # IDE / editor
 .idea/
