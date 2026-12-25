@@ -9,8 +9,14 @@ import {
   type PlaylistPage, type ContributorResponse,
 } from '@orgasm/backend-client'
 
+import { authMode } from './authMode'
+
 async function getAccessToken(): Promise<string> {
   if (import.meta.env.VITE_MOCK === 'true') return ''
+  if (authMode === 'firebase') {
+    const { getFirebaseIdToken } = await import('./firebaseAuth')
+    return getFirebaseIdToken()
+  }
   const keycloak = (await import('./keycloak')).default
   if (!keycloak.authenticated) return ''
   try {

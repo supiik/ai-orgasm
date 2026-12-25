@@ -65,6 +65,14 @@ export const useAuthStore = defineStore('auth', () => {
         organizationName.value = contributor?.organizationName ?? null
         return
       }
+      if (authMode === 'firebase') {
+        if (!(await loadFirebaseSession())) return
+        const { api } = await import('@/api')
+        const { data } = await api.contributors().me().catch(() => ({ data: null }))
+        currentContributor.value = data
+        organizationName.value = (data as (ContributorResponse & { organizationName?: string }) | null)?.organizationName ?? null
+        return
+      }
       const { api } = await import('@/api')
       const { data } = await api.contributors().me()
       currentContributor.value = data
@@ -120,6 +128,17 @@ export const useAuthStore = defineStore('auth', () => {
     return true
   }
 
+  async function loadFirebaseSession(): Promise<boolean> {
+    const { waitForInitialUser } = await import('@/firebaseAuth')
+    const user = await waitForInitialUser()
+    if (!user) return false
+    isAuthenticated.value = true
+    const tokenResult = await user.getIdTokenResult()
+    const groups = tokenResult.claims.groups
+    isAdmin.value = Array.isArray(groups) && groups.includes('admins')
+    return true
+  }
+
   async function mockLogin(contributor: ContributorResponse) {
     const { setMockCurrentContributor, isMockAdmin } = await import('@/mocks/handlers/contributors')
     setMockCurrentContributor(contributor.id!)
@@ -153,6 +172,13 @@ export const useAuthStore = defineStore('auth', () => {
       isAuthenticated.value = false
       isAdmin.value = false
       organizationName.value = null
+    } else if (authMode === 'firebase') {
+      const { firebaseSignOut } = await import('@/firebaseAuth')
+      await firebaseSignOut()
+      currentContributor.value = null
+      isAuthenticated.value = false
+      isAdmin.value = false
+      organizationName.value = null
     } else {
       const keycloak = (await import('@/keycloak')).default
       await keycloak.logout({ redirectUri: window.location.origin })
@@ -163,7 +189,7 @@ export const useAuthStore = defineStore('auth', () => {
     sessionExpired.value = false
     if (isMock) {
       isAuthenticated.value = false
-    } else if (authMode === 'cognito') {
+    } else if (authMode === 'cognito' || authMode === 'firebase') {
       currentContributor.value = null
       isAuthenticated.value = false
       isAdmin.value = false
@@ -178,5 +204,5 @@ export const useAuthStore = defineStore('auth', () => {
     return currentContributor.value.id === leadId
   }
 
-  return { currentContributor, isAuthenticated, isAdmin, sessionExpired, orgSuspended, loading, organizationName, isOrgAdmin, load, loadCognitoSession, mockLogin, setCognitoContributor, logout, reauthenticate, isLeadOf }
+  return { currentContributor, isAuthenticated, isAdmin, sessionExpired, orgSuspended, loading, organizationName, isOrgAdmin, load, loadCognitoSession, loadFirebaseSession, mockLogin, setCognitoContributor, logout, reauthenticate, isLeadOf }
 })

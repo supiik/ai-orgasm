@@ -23,6 +23,10 @@ async function bootstrap() {
     // Cognito auth is an in-app overlay (CognitoLoginOverlay, gated in App.vue), not a
     // redirect-before-mount flow like Keycloak — just configure Amplify and mount normally.
     await import('./amplify')
+  } else if (authMode === 'firebase') {
+    // Firebase Identity Platform uses an in-app overlay (FirebaseLoginOverlay, gated in App.vue).
+    const { waitForInitialUser } = await import('./firebaseAuth')
+    await waitForInitialUser()
   } else {
     const keycloak = (await import('./keycloak')).default
     await keycloak.init({ onLoad: 'login-required', pkceMethod: 'S256' })
