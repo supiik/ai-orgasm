@@ -12,6 +12,7 @@ target/
 # Frontend (not needed for lambda Docker build)
 ui/
 ui/node_modules/
+backend-gcp/node_modules/
 
 # IDE / editor
 .idea/

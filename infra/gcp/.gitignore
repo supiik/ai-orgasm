@@ -1,0 +1,6 @@
+.terraform/
+*.tfstate*
+*.tfplan
+# project id, deployer and run accounts are passed as TF_VAR_*, never committed
+*.tfvars
+*.tfvars.json
