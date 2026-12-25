@@ -148,12 +148,20 @@ jobs:
             echo "- API URL: \`$(tofu output -raw api_url)\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Set up Java for TypeScript SDK generation
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b1f521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Generate TypeScript SDK client
+        run: ./mvnw --batch-mode --no-transfer-progress install -pl sdk-typescript -am -DskipTests
+
       - name: Set up Node.js for frontend build
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
 
       - name: Build frontend and deploy to Firebase Hosting
         working-directory: ui
@@ -161,6 +169,10 @@ jobs:
           VITE_IDENTITY_API_KEY: ${{ vars.VITE_IDENTITY_API_KEY }}
           VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: |
-          npm ci --no-audit --no-fund
+          if [ -z "$VITE_API_URL" ]; then
+            VITE_API_URL="$(tofu -chdir=../infra/gcp/test output -raw api_url)"
+            export VITE_API_URL
+          fi
+          npm install --no-audit --no-fund
           npm run build
           npx --yes firebase-tools@14.2.0 deploy --only hosting --project "$TF_VAR_project_id"
