@@ -24,9 +24,9 @@ async function bootstrap() {
     // redirect-before-mount flow like Keycloak — just configure Amplify and mount normally.
     await import('./amplify')
   } else if (authMode === 'firebase') {
-    // Firebase Identity Platform uses an in-app overlay (FirebaseLoginOverlay, gated in App.vue).
-    const { waitForInitialUser } = await import('./firebaseAuth')
-    await waitForInitialUser()
+    // Firebase Identity Platform uses @supiik/pico-ui LoginShell in FirebaseLoginOverlay.vue.
+    const { getIdentity } = await import('./firebaseAuth')
+    getIdentity()
   } else {
     const keycloak = (await import('./keycloak')).default
     await keycloak.init({ onLoad: 'login-required', pkceMethod: 'S256' })

@@ -1,61 +1,28 @@
-import { initializeApp, getApps } from 'firebase/app'
-import {
-  browserLocalPersistence,
-  createUserWithEmailAndPassword,
-  initializeAuth,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signOut,
-  type Auth,
-  type User,
-} from 'firebase/auth'
+import { makeFirebaseLogin } from '@supiik/pico-security/identity-firebase'
+import type { IdentityState } from '@supiik/pico-security/identity'
 
-let cachedAuth: Auth | null = null
+let controller: ReturnType<typeof makeFirebaseLogin> | null = null
 
-export function getFirebaseAuth(): Auth {
-  if (cachedAuth) return cachedAuth
+export function getIdentity() {
+  if (controller) return controller
   const apiKey = import.meta.env.VITE_IDENTITY_API_KEY as string | undefined
   if (!apiKey) throw new Error('Missing VITE_IDENTITY_API_KEY')
   const projectId = (import.meta.env.VITE_GCP_PROJECT_ID as string | undefined) || 'sk-pico-ys83-orgasm-test'
-  const app = getApps()[0] ?? initializeApp({
+  const tenantId = (import.meta.env.VITE_USER_TENANT as string | undefined) || 'Users-oum0c'
+  controller = makeFirebaseLogin({
     apiKey,
     authDomain: `${projectId}.firebaseapp.com`,
     projectId,
+    tenantId,
+    allowedGroups: ['*'],
   })
-  const auth = initializeAuth(app, { persistence: browserLocalPersistence })
-  const tenantId = (import.meta.env.VITE_USER_TENANT as string | undefined) || 'Users-oum0c'
-  if (tenantId) auth.tenantId = tenantId
-  cachedAuth = auth
-  return auth
+  return controller
 }
 
-export async function waitForInitialUser(): Promise<User | null> {
-  const auth = getFirebaseAuth()
-  if (auth.currentUser) return auth.currentUser
-  return new Promise((resolve) => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      unsub()
-      resolve(user)
-    })
-  })
+export function getIdentityState(): IdentityState {
+  return getIdentity().state()
 }
 
-export async function getFirebaseIdToken(forceRefresh = false): Promise<string> {
-  const user = await waitForInitialUser()
-  if (!user) return ''
-  return user.getIdToken(forceRefresh)
-}
-
-export async function firebaseSignIn(email: string, password: string): Promise<User> {
-  const cred = await signInWithEmailAndPassword(getFirebaseAuth(), email, password)
-  return cred.user
-}
-
-export async function firebaseSignUp(email: string, password: string): Promise<User> {
-  const cred = await createUserWithEmailAndPassword(getFirebaseAuth(), email, password)
-  return cred.user
-}
-
-export async function firebaseSignOut(): Promise<void> {
-  await signOut(getFirebaseAuth())
+export async function getFirebaseIdToken(): Promise<string> {
+  return (await getIdentity().freshToken()) ?? ''
 }

@@ -129,13 +129,11 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function loadFirebaseSession(): Promise<boolean> {
-    const { waitForInitialUser } = await import('@/firebaseAuth')
-    const user = await waitForInitialUser()
-    if (!user) return false
+    const { getIdentityState } = await import('@/firebaseAuth')
+    const session = getIdentityState().session
+    if (!session) return false
     isAuthenticated.value = true
-    const tokenResult = await user.getIdTokenResult()
-    const groups = tokenResult.claims.groups
-    isAdmin.value = Array.isArray(groups) && groups.includes('admins')
+    isAdmin.value = session.groups.includes('admins')
     return true
   }
 
@@ -173,8 +171,8 @@ export const useAuthStore = defineStore('auth', () => {
       isAdmin.value = false
       organizationName.value = null
     } else if (authMode === 'firebase') {
-      const { firebaseSignOut } = await import('@/firebaseAuth')
-      await firebaseSignOut()
+      const { getIdentity } = await import('@/firebaseAuth')
+      await getIdentity().logout()
       currentContributor.value = null
       isAuthenticated.value = false
       isAdmin.value = false
