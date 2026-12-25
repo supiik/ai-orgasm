@@ -58,7 +58,6 @@ export function createOrgasmServer(d: ServerDeps): Server {
 
     const rawBody = method === 'GET' || method === 'DELETE' ? null : await readBody(req)
     if (rawBody === null && method !== 'GET' && method !== 'DELETE') {
-      req.destroy()
       return {
         statusCode: 413,
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', connection: 'close' },
