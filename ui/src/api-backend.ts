@@ -23,9 +23,12 @@ async function getAccessToken(): Promise<string> {
   return keycloak.token ?? ''
 }
 
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ?? ''
+
 async function authenticatedFetch(input: string, init?: RequestInit): Promise<Response> {
   const token = await getAccessToken()
-  const res = await fetch(input, {
+  const url = input.startsWith('/') ? `${API_BASE}${input}` : input
+  const res = await fetch(url, {
     ...init,
     headers: {
       ...init?.headers,
@@ -40,7 +43,7 @@ async function authenticatedFetch(input: string, init?: RequestInit): Promise<Re
 }
 
 const config = new Configuration({
-  basePath: '',
+  basePath: API_BASE,
   accessToken: getAccessToken,
 })
 const _contributors = new ContributorsApi(config)
